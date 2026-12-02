@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>IT Store — Cloud NoSQL CRUD Lab (Firebase Firestore)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@300;400;500;600&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+  <style>
+    body {
+      font-family: 'Prompt', sans-serif;
+      background: linear-gradient(135deg, #ffffff 0%, #eef2ff 50%, #f5f3ff 100%);
+      min-height: 100vh;
+    }
+    .card {
+      background: rgba(255, 255, 255, 0.90);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(226, 232, 240, 0.9);
+    }
+  </style>
+</head>
+<body class="p-4 md:p-8 text-slate-700">
+  <div class="max-w-5xl mx-auto space-y-6">
+    <!-- Config Warning -->
+    <div id="configWarning" class="hidden rounded-2xl bg-amber-50 border border-amber-200 p-4 text-sm text-amber-800">
+      <strong>ยังไม่ได้ตั้งค่า Firebase:</strong> กรุณานำค่า <code>firebaseConfig</code> จาก Firebase Console มาวางแทนที่ในไฟล์ <code>index.html</code> ก่อนใช้งาน
+    </div>
+
+    <!-- Header -->
+    <header class="card rounded-2xl p-6 shadow-sm flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-medium px-3 py-1 rounded-full bg-indigo-100 text-indigo-700">Cloud NoSQL (Firestore)</span>
+          <span class="text-xs font-medium px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700">● Real-time CRUD</span>
+        </div>
+        <h1 class="text-2xl font-semibold text-slate-800 mt-2">IT Store — Document Database</h1>
+        <p class="text-sm text-slate-500">ระบบคลังสินค้าตัวอย่าง CRUD (Create, Read, Update, Delete) แบบ Schema-less</p>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <button id="btnSeed" class="px-4 py-2 rounded-xl bg-emerald-100 hover:bg-emerald-200 text-emerald-800 text-sm font-medium transition">
+          + โหลดข้อมูลตัวอย่าง
+        </button>
+        <button id="btnClear" class="px-4 py-2 rounded-xl bg-rose-100 hover:bg-rose-200 text-rose-700 text-sm font-medium transition">
+          ล้าง Collection
+        </button>
+      </div>
+    </header>
+
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <!-- Form: Create Document -->
+      <section class="card rounded-2xl p-6 shadow-sm h-fit">
+        <h2 class="text-lg font-semibold text-slate-800 mb-4">เพิ่ม Document ใหม่</h2>
+        <form id="productForm" class="space-y-4">
+          <div>
+            <label class="block text-sm font-medium mb-1">ชื่อสินค้า (name)</label>
+            <input type="text" id="name" required placeholder="เช่น ESP32-S3 DevKit"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-sm font-medium mb-1">หมวดหมู่ (category)</label>
+              <input type="text" id="category" required placeholder="Microcontroller"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+            </div>
+            <div>
+              <label class="block text-sm font-medium mb-1">ราคา (price)</label>
+              <input type="number" id="price" required min="0" placeholder="350"
+                class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+            </div>
+          </div>
+          <div>
+            <label class="block text-sm font-medium mb-1">คุณสมบัติเฉพาะ (specs — JSON)</label>
+            <textarea id="specs" rows="4"
+              class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white font-mono text-xs focus:outline-none focus:ring-2 focus:ring-indigo-300">{"cpu": "Dual-Core", "flash": "16MB"}</textarea>
+            <p class="text-xs text-slate-400 mt-1">* Schema-less: แต่ละ Document มีฟิลด์ใน specs ต่างกันได้</p>
+          </div>
+          <button type="submit"
+            class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium shadow-sm transition">
+            บันทึกขึ้น Cloud
+          </button>
+        </form>
+      </section>
+
+      <!-- List: Read / Update / Delete Documents -->
+      <section class="lg:col-span-2 space-y-4">
+        <div class="card rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row gap-3 items-center justify-between">
+          <input type="text" id="searchInput" placeholder="ค้นหาชื่อสินค้า หรือ หมวดหมู่..."
+            class="w-full sm:w-72 px-4 py-2 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-indigo-300" />
+          <div class="text-sm text-slate-500">
+            จำนวนทั้งหมด: <strong id="docCount" class="text-indigo-600">0</strong> Documents
+          </div>
+        </div>
+        <div id="docList" class="space-y-3">
+          <div class="card rounded-2xl p-10 text-center text-slate-400">กำลังเชื่อมต่อ Firebase Firestore...</div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- Firebase Modular SDK (CDN) -->
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+    import {
+      getFirestore, collection, addDoc, updateDoc, deleteDoc,
+      doc, onSnapshot, query, orderBy, getDocs, writeBatch
+    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+    // ============================================================
+    // วางค่า firebaseConfig จาก Firebase Console ที่นี่
+    // ============================================================
+    const firebaseConfig = {
+    apiKey: "AIzaSyAE0MapjHPMjT6r8OvkFiX0ndpG7_f5Sn8",
+    authDomain: "it-store-lab-dc331.firebaseapp.com",
+    projectId: "it-store-lab-dc331",
+    storageBucket: "it-store-lab-dc331.firebasestorage.app",
+    messagingSenderId: "442196429866",
+    appId: "1:442196429866:web:85c14e5a4aa3cb811e0753"
+  };
+
+    if (firebaseConfig.apiKey === "YOUR_API_KEY") {
+      document.getElementById("configWarning").classList.remove("hidden");
+      document.getElementById("docList").innerHTML = `
+        <div class="card rounded-2xl p-10 text-center text-amber-700">
+          กรุณานำค่า <strong>firebaseConfig</strong> มาใส่ในโค้ดก่อนเริ่มต้นใช้งาน
+        </div>`;
+      throw new Error("Missing Firebase Configuration");
+    }
+
+    const app = initializeApp(firebaseConfig);
+    const db = getFirestore(app);
+    const productsCol = collection(db, "products");
+    let allDocs = [];
+
+    function escapeHtml(text) {
+      const div = document.createElement("div");
+      div.textContent = String(text ?? "");
+      return div.innerHTML;
+    }
+
+    // 1. READ (Real-time)
+    const q = query(productsCol, orderBy("created_at", "desc"));
+    onSnapshot(q, (snapshot) => {
+      allDocs = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+      renderDocuments();
+    }, (error) => {
+      console.error(error);
+      Swal.fire("เชื่อมต่อไม่สำเร็จ", "ตรวจสอบ firebaseConfig หรือสิทธิ์ Firestore Rules (Test Mode)", "error");
+    });
+
+    function renderDocuments() {
+      const keyword = document.getElementById("searchInput").value.toLowerCase();
+      const filtered = allDocs.filter(item =>
+        (item.name || "").toLowerCase().includes(keyword) ||
+        (item.category || "").toLowerCase().includes(keyword)
+      );
+
+      document.getElementById("docCount").textContent = filtered.length;
+      const container = document.getElementById("docList");
+
+      if (filtered.length === 0) {
+        container.innerHTML = `
+          <div class="card rounded-2xl p-10 text-center text-slate-400">
+            ยังไม่มีข้อมูลใน Collection <code>products</code> — กดปุ่ม <strong>"+ โหลดข้อมูลตัวอย่าง"</strong> ด้านบนเพื่อเริ่มต้น
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = filtered.map(item => `
+        <div class="card rounded-2xl p-5 shadow-sm hover:shadow-md transition">
+          <div class="flex justify-between items-start gap-4">
+            <div>
+              <span class="text-xs px-2.5 py-0.5 rounded-full bg-purple-100 text-purple-700 font-medium">
+                ${escapeHtml(item.category)}
+              </span>
+              <h3 class="text-lg font-semibold text-slate-800 mt-1">${escapeHtml(item.name)}</h3>
+              <p class="text-indigo-600 font-semibold">${Number(item.price).toLocaleString()} บาท</p>
+            </div>
+            <div class="flex gap-2">
+              <button onclick="editPrice('${item.id}', ${Number(item.price)})"
+                class="px-3 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 text-xs font-medium transition">
+                แก้ราคา
+              </button>
+              <button onclick="deleteDocument('${item.id}')"
+                class="px-3 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 text-xs font-medium transition">
+                ลบ
+              </button>
+            </div>
+          </div>
+          <details class="mt-3">
+            <summary class="text-xs text-slate-500 cursor-pointer hover:text-indigo-600">
+              ดูโครงสร้าง JSON Document (Document ID: ${escapeHtml(item.id)})
+            </summary>
+            <pre class="mt-2 p-3 rounded-xl bg-slate-800 text-emerald-300 text-xs overflow-x-auto">${escapeHtml(JSON.stringify(item, null, 2))}</pre>
+          </details>
+        </div>
+      `).join("");
+    }
+
+    // 2. CREATE
+    document.getElementById("productForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const name = document.getElementById("name").value.trim();
+      const category = document.getElementById("category").value.trim();
+      const price = Number(document.getElementById("price").value);
+      const specsRaw = document.getElementById("specs").value.trim();
+
+      let specs = {};
+      if (specsRaw) {
+        try {
+          specs = JSON.parse(specsRaw);
+        } catch {
+          Swal.fire("รูปแบบ JSON ไม่ถูกต้อง", "กรุณาตรวจสอบเครื่องหมาย  หรือ {} ในช่อง specs", "error");
+          return;
+        }
+      }
+
+      await addDoc(productsCol, {
+        name, category, price, specs,
+        created_at: new Date().toISOString()
+      });
+
+      e.target.reset();
+      document.getElementById("specs").value = '{"ram": "8GB", "ports": 4}';
+      Swal.fire({ icon: "success", title: "บันทึกขึ้น Cloud แล้ว", timer: 1100, showConfirmButton: false });
+    });
+
+    // 3. UPDATE
+    window.editPrice = async (id, currentPrice) => {
+      const { value: newPrice } = await Swal.fire({
+        title: "แก้ไขราคาสินค้า",
+        input: "number",
+        inputValue: currentPrice,
+        inputLabel: "ระบุราคาใหม่ (บาท)",
+        showCancelButton: true,
+        confirmButtonText: "บันทึก",
+        cancelButtonText: "ยกเลิก"
+      });
+
+      if (newPrice !== undefined && newPrice !== "") {
+        await updateDoc(doc(db, "products", id), {
+          price: Number(newPrice),
+          updated_at: new Date().toISOString()
+        });
+      }
+    };
+
+    // 4. DELETE
+    window.deleteDocument = async (id) => {
+      const res = await Swal.fire({
+        title: "ยืนยันการลบ?",
+        text: `ต้องการลบ Document ID: ${id} หรือไม่`,
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#e11d48",
+        confirmButtonText: "ลบเลย",
+        cancelButtonText: "ยกเลิก"
+      });
+
+      if (res.isConfirmed) {
+        await deleteDoc(doc(db, "products", id));
+      }
+    };
+
+    // Seed Sample Data
+    document.getElementById("btnSeed").addEventListener("click", async () => {
+      const samples = [
+        {
+          name: "ESP32-S3 DevKit",
+          category: "Microcontroller",
+          price: 350,
+          tags: ["iot", "wifi", "bluetooth"],
+          specs: { cpu: "Dual-Core", flash: "16MB" },
+          created_at: new Date(Date.now() - 2000).toISOString()
+        },
+        {
+          name: "Raspberry Pi 5 8GB",
+          category: "SBC",
+          price: 3200,
+          tags: ["linux", "ai", "edge"],
+          specs: { ram: "8GB", ports: 4, pcie: true },
+          created_at: new Date(Date.now() - 1000).toISOString()
+        },
+        {
+          name: "Mechanical Keyboard",
+          category: "Accessory",
+          price: 1890,
+          tags: ["gaming", "rgb"],
+          specs: { switch: "Red", layout: "75%", wireless: true },
+          created_at: new Date().toISOString()
+        }
+      ];
+
+      const batch = writeBatch(db);
+      samples.forEach(item => batch.set(doc(productsCol), item));
+      await batch.commit();
+      Swal.fire({ icon: "success", title: "เพิ่มข้อมูลตัวอย่าง 3 รายการแล้ว", timer: 1200, showConfirmButton: false });
+    });
+
+    // Clear Collection
+    document.getElementById("btnClear").addEventListener("click", async () => {
+      const res = await Swal.fire({
+        title: "ล้างข้อมูลทั้งหมดใน Collection?",
+        text: "ข้อมูลทั้งหมดใน products บน Firestore จะถูกลบ",
+        icon: "warning",
+        showCancelButton: true,
+        confirmButtonColor: "#e11d48",
+        confirmButtonText: "ยืนยัน",
+        cancelButtonText: "ยกเลิก"
+      });
+      if (res.isConfirmed) {
+        const snapshot = await getDocs(productsCol);
+        const batch = writeBatch(db);
+        snapshot.docs.forEach(d => batch.delete(d.ref));
+        await batch.commit();
+      }
+    });
+
+    document.getElementById("searchInput").addEventListener("input", renderDocuments);
+  </script>
+</body>
+</html>
